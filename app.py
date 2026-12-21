@@ -588,6 +588,35 @@ def guarantee_totals(sums: dict[str, dict[str, int]], rates: dict[str, Fraction]
     return rows
 
 
+GASCADE_DEPOSIT_COLUMNS = ("As of", "(a) Twice the average month, past 12 months", "(b) The two following months",
+                           "Deposit")
+
+
+def gascade_deposit_record(deposit) -> dict:
+    """The GASCADE deposit table's one row: the month, both amounts of GTC 36.6 and the higher of them, in EUR."""
+    year, month = deposit.as_of
+    past = (f"{money.format_amount(deposit.twice_average, money.EUR)} "
+            f"(2 × {money.format_amount(deposit.past_charges, money.EUR)} / {deposit.past_months})"
+            if deposit.past_months else f"{money.format_amount(0, money.EUR)} (no GASCADE month before)")
+    return dict(zip(GASCADE_DEPOSIT_COLUMNS, (
+        f"{year}-{month:02d}", past, money.format_amount(deposit.next_two_months, money.EUR),
+        money.format_amount(deposit.deposit, money.EUR))))
+
+
+def gascade_deposit_section(fees, today: date):
+    """The "Deposit as of" month boxes and GASCADE's deposit for the list's GASCADE rows (shown once, in EUR)."""
+    st.markdown("**GASCADE deposit** (all GASCADE rows together, GTC 36.6)")
+    left, right = st.columns(2)
+    years = list(range(today.year - 1, today.year + 3))
+    year = left.selectbox("Deposit as of: year", years, index=years.index(today.year), key="guar_gascade_year")
+    month = right.selectbox("Deposit as of: month", range(1, 13), index=today.month - 1,
+                            format_func=lambda m: date(2000, m, 1).strftime("%B"), key="guar_gascade_month")
+    deposit = guarantee.gascade_deposit(fees, (year, month))
+    st.dataframe(pd.DataFrame([gascade_deposit_record(deposit)]), hide_index=True)
+    st.caption(guarantee.GASCADE_DEPOSIT_NOTE)
+    return deposit
+
+
 def guarantee_tab(table, catalog: points.Catalog) -> None:
     today = date.today()
     tso = st.selectbox("TSO", list(guarantee.GUARANTEE_RULES), format_func=points.tso_name, key="guar_tso")
@@ -656,6 +685,12 @@ def guarantee_tab(table, catalog: points.Catalog) -> None:
     totals_slot = st.empty()  # the total table, filled once the rate boxes below have been read
     st.caption("Amounts in each row's currency: EUR and CZK with two decimals, HUF in whole forints.")
     sums = guarantee_sums(results)
+    gascade_fees = [r.fee for b, r in zip(rows, results)
+                    if b["point"].tso == points.GASCADE and not isinstance(r, fee.FeeError)]
+    if gascade_fees:
+        deposit = gascade_deposit_section(gascade_fees, today)
+        for column in ("Capacity fee guarantee", "Total guarantee"):  # GASCADE rows are in EUR
+            sums[money.EUR][column] += deposit.deposit
     rates = {}
     for currency in sums:
         if currency == money.EUR:

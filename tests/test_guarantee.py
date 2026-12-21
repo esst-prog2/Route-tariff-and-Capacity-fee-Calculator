@@ -2,6 +2,7 @@
 figures are worked out by hand from the tariff cells."""
 
 import warnings
+from dataclasses import replace
 from datetime import date
 from fractions import Fraction
 
@@ -9,7 +10,7 @@ import pytest
 
 from core import fee, guarantee, points, tariffs
 from core.guarantee import AUCTION, BOOKED, CEGHIX_MESSAGE, calculate_guarantee
-from core.points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GCA, NET4GAS, Point
+from core.points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GASCADE, GCA, NET4GAS, Point
 
 from .helpers import make_row, make_table
 
@@ -109,8 +110,8 @@ def test_gfon_rounds_half_up_to_cents():
 
 
 def test_every_tso_has_a_rule_and_a_note_and_only_eustream_is_staged():
-    assert list(guarantee.GUARANTEE_RULES) == [EUSTREAM, GCA, FGSZ, NET4GAS, BULGARTRANSGAZ]
-    assert list(guarantee.GUARANTEE_NOTES) == [EUSTREAM, GCA, FGSZ, NET4GAS, BULGARTRANSGAZ]
+    assert list(guarantee.GUARANTEE_RULES) == [EUSTREAM, GCA, FGSZ, NET4GAS, BULGARTRANSGAZ, GASCADE]
+    assert list(guarantee.GUARANTEE_NOTES) == [EUSTREAM, GCA, FGSZ, NET4GAS, BULGARTRANSGAZ, GASCADE]
     assert guarantee.STAGED_TSOS == {EUSTREAM}
 
 
@@ -608,6 +609,127 @@ def test_bulgartransgaz_figures_of_the_spec(real):
         ("EUR", 20268574, 5067143, 1013429, 6080572)
     assert btg("BG>GR", fee.QUARTER, "100000", surcharge="10", bundled=True, year=2026, quarter=4) == \
         ("EUR", 20268574, 4836819, 967364, 5804183)
+
+
+# --- GASCADE rule (GTC 36.6, per booking: the higher of 2 x the average month and the first two months) -----
+
+GSC_EIC = "21Z0000000004863"
+GSC_EXIT = Point(GASCADE, "Test point", "DE>CZ", GSC_EIC, EXIT)
+GSC_TABLE = make_table(  # Year 1000, quarters 300, months 100, days 4 EUR per kWh/h
+    make_row(eic=GSC_EIC, direction="Exit", operator=GASCADE, currency="EUR", unit="kWh/h", valid_to=None),
+)
+
+
+def gascade_for(instrument, capacity="10", surcharge=None, **selection):
+    start, end = fee.resolve_period(instrument, **selection)
+    return calculate_guarantee(GSC_TABLE, GSC_EXIT, instrument, start, end, capacity, "kWh/h", None, None, surcharge)
+
+
+def gascade_fee(instrument, capacity="10", surcharge=None, **selection):
+    return gascade_for(instrument, capacity, surcharge, **selection).fee
+
+
+@pytest.mark.parametrize("instrument, selection, fee_", [
+    (fee.GAS_YEAR, dict(gas_year=2026), 1000000),
+    (fee.QUARTER, dict(year=2026, quarter=4), 300000),
+    (fee.MONTH, dict(year=2026, month=11), 100000),
+    (fee.DAY, dict(day=date(2026, 12, 5)), 4000),
+])
+def test_a_gascade_row_has_its_fee_but_no_guarantee_of_its_own(instrument, selection, fee_):
+    result = gascade_for(instrument, **selection)
+    assert result.currency == "EUR"
+    assert btg_amounts(result) == (fee_, None, None, None, None, None, None, None)
+
+
+def months(*pairs, capacity="10", surcharge=None):
+    """GASCADE month products of `capacity` kWh/h (1,000 EUR at 10 kWh/h) for the (year, month) `pairs`."""
+    return [gascade_fee(fee.MONTH, capacity, surcharge, year=y, month=m) for y, m in pairs]
+
+
+def test_gascade_deposit_takes_the_next_two_months_for_a_new_shipper():
+    # October and November 2026, 1,000 each. As of September 2026: no month before, so (a) is 0; (b) 2,000.
+    deposit = guarantee.gascade_deposit(months((2026, 10), (2026, 11)), (2026, 9))
+    assert (deposit.past_months, deposit.past_charges, deposit.twice_average, deposit.next_two_months,
+            deposit.deposit) == (0, 0, 0, 200000, 200000)
+
+
+def test_gascade_deposit_averages_over_the_months_of_use_and_adds_up_the_bookings():
+    # October to December 2026 at 1,000 and January 2027 at 2,000 (20 kWh/h). As of December 2026:
+    # (a) October + November = 2,000 over 2 months -> 2 x 1,000 = 2,000; (b) January 2,000 + February 0.
+    fees = months((2026, 10), (2026, 11), (2026, 12)) + months((2027, 1), capacity="20")
+    deposit = guarantee.gascade_deposit(fees, (2026, 12))
+    assert (deposit.past_months, deposit.twice_average, deposit.next_two_months, deposit.deposit) == \
+        (2, 200000, 200000, 200000)
+    # As of February 2027: (a) October to January = 5,000 over 4 months -> 2,500; (b) March and April: 0.
+    deposit = guarantee.gascade_deposit(fees, (2027, 2))
+    assert (deposit.past_months, deposit.past_charges, deposit.twice_average, deposit.next_two_months) == \
+        (4, 500000, 250000, 0)
+    assert deposit.deposit == 250000
+    # A month with no booking between two used months still counts: October and December only, as of January
+    # 2027: 2,000 over 3 months -> 1,333.33.
+    deposit = guarantee.gascade_deposit(months((2026, 10), (2026, 12)), (2027, 1))
+    assert (deposit.past_months, deposit.twice_average) == (3, 133333)
+
+
+def test_gascade_deposit_looks_back_twelve_months_at_most():
+    # Every month from January 2026 to March 2028 at 1,000. As of December 2027 the past is December 2026 to
+    # November 2027: 12 months, 12,000 -> 2,000; (b) January + February 2028 = 2,000.
+    pairs = [(y, m) for y in (2026, 2027, 2028) for m in range(1, 13)][:27]
+    deposit = guarantee.gascade_deposit(months(*pairs), (2027, 12))
+    assert (deposit.past_months, deposit.past_charges, deposit.twice_average, deposit.next_two_months) == \
+        (12, 1200000, 200000, 200000)
+
+
+def test_gascade_deposit_rounds_twice_the_average_half_up_once():
+    # Hand-made invoices: 0.01 EUR in January 2026, as of April -> 2 x 0.01 / 3 = 0.00667 -> 0.01;
+    # 0.03 EUR over 12 months -> 0.005 -> 0.01 (half to even would give 0.00).
+    day = gascade_fee(fee.DAY, day=date(2026, 1, 5))
+    one_cent = replace(day, invoice=(replace(day.invoice[0], amount=1),), total=1)
+    assert guarantee.gascade_deposit([one_cent], (2026, 4)).twice_average == 1
+    three = replace(day, invoice=(replace(day.invoice[0], amount=3),), total=3)
+    assert guarantee.gascade_deposit([three], (2027, 1)).twice_average == 1  # Jan 2026 to Dec 2026: 12 months
+
+
+def test_gascade_deposit_counts_the_auction_surcharge():
+    # October and November 2026 at +10%: 1,100 each; as of September 2026 (b) = 2,200.
+    deposit = guarantee.gascade_deposit(months((2026, 10), (2026, 11), surcharge="10"), (2026, 9))
+    assert deposit.deposit == 220000
+
+
+def test_gascade_note_covers_the_rule():
+    note = guarantee.GUARANTEE_NOTES[GASCADE]
+    for text in ("31 July 2024", "Section 36", "higher", "past 12 months", "two following months",
+                 "one deposit for all GASCADE rows", "Deposit as of", "6 months after admission", "7 business days",
+                 "12 calendar months", "two months after the end of the contract", "**A-**", "BBB-",
+                 "10% of its liable equity", "36a", "German version prevails"):
+        assert text in note
+
+
+def test_gascade_figures_of_the_spec(real):
+    table, _ = real
+    catalog = points.build_catalog(table)
+
+    def gsc(flow, instrument, capacity="100000", surcharge=None, **selection):
+        point = next(p for p in catalog.singles_of(GASCADE) if p.flow == flow)
+        start, end = fee.resolve_period(instrument, **selection)
+        return calculate_guarantee(table, point, instrument, start, end, capacity, "kWh/h", None, None, surcharge)
+
+    assert [p.flow for p in catalog.singles_of(GASCADE)] == ["CZ>DE", "DE>CZ"]
+    year = gsc("DE>CZ", fee.GAS_YEAR, "200000", gas_year=2026)
+    month = gsc("DE>CZ", fee.MONTH, "450000", year=2027, month=1)
+    assert (year.capacity_fee, year.total_guarantee) == (144939726, None)
+    assert month.capacity_fee == 34922774
+
+    def deposit(as_of, *results):
+        d = guarantee.gascade_deposit([r.fee for r in results], as_of)
+        return d.past_months, d.past_charges, d.twice_average, d.next_two_months, d.deposit
+
+    assert deposit((2026, 12), year, month) == (2, 23597809, 23597809, 58555103, 58555103)
+    assert deposit((2026, 9), year, month) == (0, 0, 0, 23597809, 23597809)
+    assert deposit((2027, 6), year, month) == (8, 130995652, 32748913, 24833972, 32748913)
+    assert deposit((2026, 12), year) == (2, 23597809, 23597809, 23632329, 23632329)
+    entry = gsc("CZ>DE", fee.QUARTER, year=2026, quarter=4)
+    assert deposit((2026, 9), entry) == (0, 0, 0, 12978794, 12978794)
 
 
 # --- Auction surcharge -----------------------------------------------------------------------

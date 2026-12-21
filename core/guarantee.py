@@ -16,7 +16,7 @@ from typing import Callable
 from .fee import DAY, GAS_YEAR, MONTH, QUARTER, FeeError, FeeResult, calculate_fee
 from .money import (CZK, minor_to_major, parse_fx_rate, parse_number, rate_message, round_minor,
                     split_by_weights)
-from .points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GCA, NET4GAS, Point
+from .points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GASCADE, GCA, NET4GAS, Point
 from .tariffs import TariffTable
 
 AUCTION = "Capacity auction"  # the guarantee covers the capacity fee only
@@ -351,6 +351,76 @@ BULGARTRANSGAZ_NOTE = """**How Bulgartransgaz sets the credit limit** (General T
 **Forms** (8.1, 8.3–8.7). A cash deposit in EUR to Bulgartransgaz's account, a bank guarantee, or both. The bank guarantee is unconditional and irrevocable, in EUR, from an EU bank rated at least **B** (S&P or equivalent), on Bulgartransgaz's template, valid for at least **12 months**, and renewed at least **45 days** before it expires. Bulgartransgaz pays no interest on the deposit (8.20) and returns it within 5 working days of a request when nothing is due (8.21–8.23).
 """
 
+def gascade_guarantee(result: FeeResult, ceghix: Fraction | None = None) -> GuaranteeResult:
+    """A GASCADE row: its capacity fee only. GASCADE's deposit (GTC 36.6) is one amount for all of the shipper's
+    bookings, so it is worked out for the whole list by `gascade_deposit`, not per row. No GfON, commodity fee or VAT."""
+    return GuaranteeResult(result, result.total, None)
+
+
+def _month_index(year: int, month: int) -> int:
+    return year * 12 + month - 1
+
+
+@dataclass(frozen=True)
+class GascadeDeposit:
+    """GASCADE's deposit as of month `as_of` (year, month), in euro cents."""
+
+    as_of: tuple[int, int]
+    past_months: int  # the months averaged in (a): up to 12, fewer since the first GASCADE charge, 0 with none
+    past_charges: int  # the charges of those months
+    twice_average: int  # (a): 2 x past_charges / past_months, rounded once; 0 when past_months is 0
+    next_two_months: int  # (b): the charges of the two months after `as_of`
+
+    @property
+    def deposit(self) -> int:
+        return max(self.twice_average, self.next_two_months)
+
+
+def gascade_deposit(fees, as_of: tuple[int, int]) -> GascadeDeposit:
+    """GTC 36.6 for all GASCADE bookings `fees` (`FeeResult`s, surcharge included) as of month `as_of`: the higher of
+    (a) twice the average monthly capacity charges of the 12 months before `as_of`, or of the months since the first
+    month with a charge when that is shorter, and (b) the charges of the two months after `as_of`. Each month's
+    charges are the bookings' invoice lines of that month."""
+    monthly: dict[int, int] = {}
+    for result in fees:
+        for line in result.invoice:
+            key = _month_index(line.year, line.month)
+            monthly[key] = monthly.get(key, 0) + line.amount
+    now = _month_index(*as_of)
+    used = [m for m, amount in monthly.items() if amount and m < now]  # every month of use before `as_of`
+    first = max(min(used, default=now), now - 12)
+    past_months = now - first
+    past_charges = sum(monthly.get(m, 0) for m in range(first, now))
+    twice_average = (round_minor(minor_to_major(2 * past_charges, "EUR") / past_months, "EUR")
+                     if past_months else 0)
+    next_two = monthly.get(now + 1, 0) + monthly.get(now + 2, 0)
+    return GascadeDeposit(as_of, past_months, past_charges, twice_average, next_two)
+
+
+GASCADE_DEPOSIT_NOTE = ("The higher of (a) and (b), in EUR, for the GASCADE rows of the list; it is added to the EUR "
+                        "total's capacity fee guarantee and total guarantee. Only the listed bookings count.")
+
+GASCADE_NOTE = """**How GASCADE sets the deposit** (General Terms & Conditions for Entry/Exit Contracts of GASCADE Gastransport GmbH dated 31 July 2024, applicable from 1 October 2024, Section 36; the English text is a convenience translation, the German version prevails)
+
+**When it is asked** (36.1–36.2). GASCADE asks for a deposit, or an advance payment instead (36a), only in justified cases: for example when the shipper is significantly or repeatedly in arrears, or has no appropriate credit rating, i.e. none of S&P **BBB-**, Fitch **BBB-**, Moody's **Baa3**, Dun & Bradstreet **Risk Indicator 3** or Creditreform risk class **I or II** or better. The shipper can rebut a missing rating within 5 business days, e.g. with an auditor's certificate or a bank's confirmation of liquidity.
+
+**How much** (36.6). The deposit is the **higher** of:
+- **(a)** twice the average monthly capacity charges of the **past 12 months**; if the network use is shorter than 12 months, that shorter period is used;
+- **(b)** the capacity charges of the **two following months**.
+
+GASCADE applies this to **all of the shipper's bookings together**, so this tab works out **one deposit for all GASCADE rows of the list**, as of the month chosen in "Deposit as of" under the list: (a) uses the rows' monthly invoice amounts in the 12 months before that month (or the months since the first GASCADE month, when fewer), and (b) those in the two months after it, including any auction surcharge. The rows themselves show "–" as their guarantee; the deposit is shown under the totals and added to the EUR total. Only the listed bookings count: add past GASCADE bookings to the list for (a) to see them. Bookings starting later than the two following months count in neither part.
+
+**New shippers** (36.6). For the first **6 months after admission**, the deposit is instead twice the average monthly capacity charges of the bookings **expected over 12 months**. This tab does not use that rule.
+
+**No VAT.** This tab adds no VAT, because cross-border transmission for a Hungarian shipper is reverse-charged.
+
+**When** (36.4, 36.7). The deposit is due within **7 business days** of GASCADE's request. GASCADE may limit bookings on the capacity platforms to what the deposits cover.
+
+**How long** (36.5 d, 36.9–36.10). A guarantee is valid for at least **12 calendar months** and expires no later than **two months after the end of the contract**. If GASCADE draws on it, a new deposit is due within 7 days. GASCADE reviews the deposit every six months and returns what is no longer needed.
+
+**Forms** (36.3, 36.5). An irrevocable, unconditional bank guarantee from a bank authorised in Germany and rated at least **A-** (S&P) or **A3** (Moody's), or from the German savings and cooperative bank sector; a corporate guarantee from a company rated as in 36.2, not above 10% of its liable equity; or, if GASCADE accepts, cash (with interest at the Bundesbank base rate) or an assignment of receivables. Instead of a deposit the shipper may choose monthly advance payments (36a).
+"""
+
 # Each supported TSO's guarantee rules in words, shown on tab 3 when the TSO is chosen.
 GUARANTEE_NOTES: dict[str, str] = {
     EUSTREAM: EUSTREAM_NOTE,
@@ -358,6 +428,7 @@ GUARANTEE_NOTES: dict[str, str] = {
     FGSZ: FGSZ_NOTE,
     NET4GAS: NET4GAS_NOTE,
     BULGARTRANSGAZ: BULGARTRANSGAZ_NOTE,
+    GASCADE: GASCADE_NOTE,
 }
 
 
@@ -367,6 +438,7 @@ GUARANTEE_RULES: dict[str, Callable[[FeeResult, Fraction | None], GuaranteeResul
     FGSZ: fgsz_guarantee,
     NET4GAS: net4gas_guarantee,
     BULGARTRANSGAZ: bulgartransgaz_guarantee,
+    GASCADE: gascade_guarantee,
 }
 
 # TSOs whose guarantee depends on the stage (and, once booked, on the CEGHIX); tab 3 asks for both only for them.

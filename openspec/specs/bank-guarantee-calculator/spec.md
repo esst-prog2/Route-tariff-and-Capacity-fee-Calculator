@@ -8,14 +8,14 @@ Lets a trader work out the financial guarantee (bank guarantee) a TSO requires f
 
 ### Requirement: Booking inputs
 The app SHALL have a third tab, "Bank Guarantee Calculator", after the Route Tariff Calculator and the Capacity Fee Calculator. The tab SHALL take:
-- a TSO from a dropdown that offers Eustream, Gas Connect Austria, FGSZ, NET4GAS and then Bulgartransgaz, starting on Eustream;
+- a TSO from a dropdown that offers Eustream, Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz and then GASCADE, starting on Eustream;
 - a network point from a dropdown of that TSO's single sides, labelled as on tab 2;
 - a product instrument (gas year, quarter, month or day) and its period, with the same pickers, choices and defaults as tab 2;
 - a requested capacity with its unit (kWh/h, the default, or kWh/d), as on tab 2;
 - for Eustream only, a stage: "Capacity auction" or "Booked capacity" (the default);
 - an "Auction surcharge (%)" box, for every TSO and at either stage, that starts blank and carries the note "The auction surcharge (premium) in %, added to the tariff; leave it blank for none." A blank box means 0%; a decimal comma is accepted.
 
-For Eustream at "Booked capacity" the tab SHALL also take the CEGHIX in EUR/MWh, in a box that starts blank and carries the note "Enter the CEGHIX valid on the day before the booking." For Eustream at "Capacity auction" the CEGHIX box SHALL NOT be shown. For Gas Connect Austria, FGSZ, NET4GAS and Bulgartransgaz neither the stage nor the CEGHIX box SHALL be shown. FGSZ, NET4GAS and Bulgartransgaz SHALL have no VAT input, and NET4GAS no credit limit input. For a NET4GAS exit point the tab SHALL also take, side by side, an "OTE index (EUR/MWh)" box with the note "The OTE index in EUR/MWh that NET4GAS uses for the variable part." and a "CZK per 1 EUR (variable part)" box with the note "The CZK per EUR rate that NET4GAS uses for the variable part.", both starting blank; a decimal comma is accepted as elsewhere ("24,36" is 24.36, but "107,705" is read as 107,705, so three decimals need a point). For a NET4GAS entry point neither box SHALL be shown. For a Bulgartransgaz point the tab SHALL also show a "Bundled capacity" checkbox, unticked at first, with the note "Bundled capacity (Regulation (EU) 2017/459): only half of the auction premium counts in the guarantee."; for every other TSO it SHALL NOT be shown.
+For Eustream at "Booked capacity" the tab SHALL also take the CEGHIX in EUR/MWh, in a box that starts blank and carries the note "Enter the CEGHIX valid on the day before the booking." For Eustream at "Capacity auction" the CEGHIX box SHALL NOT be shown. For Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz and GASCADE neither the stage nor the CEGHIX box SHALL be shown. FGSZ, NET4GAS, Bulgartransgaz and GASCADE SHALL have no VAT input, and NET4GAS no credit limit input. For a NET4GAS exit point the tab SHALL also take, side by side, an "OTE index (EUR/MWh)" box with the note "The OTE index in EUR/MWh that NET4GAS uses for the variable part." and a "CZK per 1 EUR (variable part)" box with the note "The CZK per EUR rate that NET4GAS uses for the variable part.", both starting blank; a decimal comma is accepted as elsewhere ("24,36" is 24.36, but "107,705" is read as 107,705, so three decimals need a point). For a NET4GAS entry point neither box SHALL be shown. For a Bulgartransgaz point the tab SHALL also show a "Bundled capacity" checkbox, unticked at first, with the note "Bundled capacity (Regulation (EU) 2017/459): only half of the auction premium counts in the guarantee."; for every other TSO it SHALL NOT be shown.
 
 #### Scenario: CEGHIX box only for booked capacity
 - **WHEN** the TSO is Eustream and the stage is "Booked capacity"
@@ -29,11 +29,11 @@ For Eustream at "Booked capacity" the tab SHALL also take the CEGHIX in EUR/MWh,
 
 #### Scenario: Eustream and GCA are offered
 - **WHEN** the user opens the TSO dropdown
-- **THEN** the choices are Eustream, Gas Connect Austria, FGSZ, NET4GAS and Bulgartransgaz, in that order, and Eustream is chosen
+- **THEN** the choices are Eustream, Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz and GASCADE, in that order, and Eustream is chosen
 
 #### Scenario: Only Eustream is offered
 - **WHEN** Eustream is the chosen TSO and the user opens the network point dropdown
-- **THEN** it lists only Eustream's single sides (for example "Balassagyarmat SK>HU (21Z000000000358C)"), no GCA, FGSZ, NET4GAS or Bulgartransgaz point
+- **THEN** it lists only Eustream's single sides (for example "Balassagyarmat SK>HU (21Z000000000358C)"), no GCA, FGSZ, NET4GAS, Bulgartransgaz or GASCADE point
 
 #### Scenario: GCA inputs
 - **WHEN** the user chooses Gas Connect Austria
@@ -56,6 +56,10 @@ For Eustream at "Booked capacity" the tab SHALL also take the CEGHIX in EUR/MWh,
 - **THEN** the network point dropdown lists Bulgartransgaz's 13 single sides as on tab 2 (for example "Kulata/Sidirokastron BG>GR (21Z000000000020C)"), the "Auction surcharge (%)" box and the unticked "Bundled capacity" checkbox with its note are shown, and no stage, CEGHIX, VAT, OTE index or rate input is shown
 - **WHEN** the user then chooses FGSZ
 - **THEN** the "Bundled capacity" checkbox is not shown
+
+#### Scenario: GASCADE inputs
+- **WHEN** the user chooses GASCADE
+- **THEN** the network point dropdown lists GASCADE's 2 single sides as on tab 2, "VIP Brandov-GASPOOL CZ>DE (21Z0000000004863)" and "VIP Brandov-GASPOOL DE>CZ (21Z0000000004863)", the "Auction surcharge (%)" box is shown, and no stage, CEGHIX, VAT, OTE index, rate or bundled input is shown
 
 ### Requirement: List of bookings
 An "Add to list" button SHALL add the booking to a list shown as a table. Each row SHALL keep the TSO, surcharge and, for Eustream, the stage and CEGHIX, for a NET4GAS exit point the OTE index and CZK per EUR rate, and for Bulgartransgaz whether it is bundled, it was added with. A booking SHALL NOT be added, and a message SHALL be shown instead, in these cases:
@@ -106,7 +110,7 @@ Each row SHALL show these columns, in this order:
 - CEGHIX (EUR/MWh);
 - OTE index (EUR/MWh), as typed;
 - CZK per EUR, as typed;
-- Currency: EUR for Eustream, Gas Connect Austria and Bulgartransgaz, HUF for FGSZ, CZK for NET4GAS;
+- Currency: EUR for Eustream, Gas Connect Austria, Bulgartransgaz and GASCADE, HUF for FGSZ, CZK for NET4GAS;
 - Capacity fee;
 - GfON fee;
 - Commodity / volume fee;
@@ -118,9 +122,9 @@ Each row SHALL show these columns, in this order:
 
 The Stage, CEGHIX (EUR/MWh), GfON fee and GfON fee guarantee columns SHALL be shown only when the list holds at least one Eustream row; otherwise they SHALL be left out of both the list and the total table, and the other columns keep their order.
 
-Every amount SHALL be in the row's currency with thousands separators: EUR and CZK with two decimals, HUF in whole forints. For an Eustream row, the Commodity / volume fee, Commodity / volume fee guarantee and VAT cells SHALL show "–". For an Eustream "Capacity auction" row, the CEGHIX, GfON fee and GfON fee guarantee cells SHALL also show "–", and the total guarantee SHALL equal the capacity fee guarantee. For a Gas Connect Austria row, the Stage, CEGHIX, GfON fee, GfON fee guarantee and VAT cells SHALL show "–", and the total guarantee SHALL equal the capacity fee guarantee plus the commodity / volume fee guarantee; for a GCA day row the capacity fee guarantee, commodity / volume fee guarantee and total guarantee cells SHALL also show "–". For an FGSZ row, the Stage, CEGHIX, GfON fee and GfON fee guarantee cells SHALL show "–", and the total guarantee SHALL equal the capacity fee guarantee plus the commodity / volume fee guarantee plus the VAT. For a NET4GAS row, the Stage, CEGHIX, GfON fee, GfON fee guarantee, Commodity / volume fee guarantee and VAT cells SHALL show "–", the Commodity / volume fee cell SHALL show the variable part (0.00 at an entry point), and the total guarantee SHALL equal the capacity fee guarantee. For every row other than a NET4GAS exit row, the OTE index and CZK per EUR cells SHALL show "–". For a Bulgartransgaz row, the Stage, CEGHIX, GfON fee, GfON fee guarantee, Commodity / volume fee and Commodity / volume fee guarantee cells SHALL show "–", and the total guarantee SHALL equal the capacity fee guarantee plus the VAT.
+Every amount SHALL be in the row's currency with thousands separators: EUR and CZK with two decimals, HUF in whole forints. For an Eustream row, the Commodity / volume fee, Commodity / volume fee guarantee and VAT cells SHALL show "–". For an Eustream "Capacity auction" row, the CEGHIX, GfON fee and GfON fee guarantee cells SHALL also show "–", and the total guarantee SHALL equal the capacity fee guarantee. For a Gas Connect Austria row, the Stage, CEGHIX, GfON fee, GfON fee guarantee and VAT cells SHALL show "–", and the total guarantee SHALL equal the capacity fee guarantee plus the commodity / volume fee guarantee; for a GCA day row the capacity fee guarantee, commodity / volume fee guarantee and total guarantee cells SHALL also show "–". For an FGSZ row, the Stage, CEGHIX, GfON fee and GfON fee guarantee cells SHALL show "–", and the total guarantee SHALL equal the capacity fee guarantee plus the commodity / volume fee guarantee plus the VAT. For a NET4GAS row, the Stage, CEGHIX, GfON fee, GfON fee guarantee, Commodity / volume fee guarantee and VAT cells SHALL show "–", the Commodity / volume fee cell SHALL show the variable part (0.00 at an entry point), and the total guarantee SHALL equal the capacity fee guarantee. For every row other than a NET4GAS exit row, the OTE index and CZK per EUR cells SHALL show "–". For a Bulgartransgaz row, the Stage, CEGHIX, GfON fee, GfON fee guarantee, Commodity / volume fee and Commodity / volume fee guarantee cells SHALL show "–", and the total guarantee SHALL equal the capacity fee guarantee plus the VAT. For a GASCADE row, the Stage, CEGHIX, GfON fee, GfON fee guarantee, Commodity / volume fee, Commodity / volume fee guarantee, Capacity fee guarantee, VAT and Total guarantee cells SHALL show "–": GASCADE's deposit is one amount for all GASCADE rows (see GASCADE deposit), added to the EUR total row's Capacity fee guarantee and Total guarantee.
 
-The OTE index (EUR/MWh) and CZK per EUR columns SHALL be shown only when the list holds at least one NET4GAS exit row; otherwise they SHALL be left out of the list, and the other columns keep their order. The Bundled column SHALL be shown only when the list holds at least one Bulgartransgaz row; otherwise it SHALL be left out of the list. The Commodity / volume fee and Commodity / volume fee guarantee columns SHALL be shown only when at least one row of the list has a commodity / volume fee (a Gas Connect Austria, FGSZ or NET4GAS row); otherwise, as for a list of only Eustream and Bulgartransgaz rows, they SHALL be left out of both the list and the total table, and the other columns keep their order.
+The OTE index (EUR/MWh) and CZK per EUR columns SHALL be shown only when the list holds at least one NET4GAS exit row; otherwise they SHALL be left out of the list, and the other columns keep their order. The Bundled column SHALL be shown only when the list holds at least one Bulgartransgaz row; otherwise it SHALL be left out of the list. The Commodity / volume fee and Commodity / volume fee guarantee columns SHALL be shown only when at least one row of the list has a commodity / volume fee (a Gas Connect Austria, FGSZ or NET4GAS row); otherwise, as for a list of only Eustream, Bulgartransgaz and GASCADE rows, they SHALL be left out of both the list and the total table, and the other columns keep their order.
 
 A total table under the list SHALL have one row per currency present in the list, EUR first, then HUF, then CZK, labelled "Total" with that currency in its Currency column; each SHALL add up every amount column of the list's rows in that currency, counting "–" as zero.
 
@@ -173,6 +177,10 @@ When the list holds at least one Gas Connect Austria day row, the tab SHALL show
 #### Scenario: An Eustream-only list has no commodity columns
 - **WHEN** the list holds only Eustream rows
 - **THEN** neither the list nor the total table has a Commodity / volume fee or Commodity / volume fee guarantee column
+
+#### Scenario: GASCADE rows and their total
+- **WHEN** the list holds VIP Brandov-GASPOOL DE>CZ, Gas year 2026/27, 200,000 kWh/h and Month 2027-01, 450,000 kWh/h, and the deposit is as of December 2026
+- **THEN** the list's columns are TSO, Network point, Product, Capacity, Surcharge (%), Currency, Capacity fee, Capacity fee guarantee, VAT, Total guarantee; the rows show capacity fees of 1,449,397.26 and 349,227.74 EUR and "–" in the guarantee and VAT columns; and the EUR total row shows a capacity fee of 1,798,625.00 and a capacity fee guarantee and total guarantee of 585,551.03, the GASCADE deposit
 
 ### Requirement: Eustream capacity fee guarantee
 For Eustream, a row's capacity fee SHALL be the total that tab 2 shows for the same point, instrument, period, capacity and unit, including tab 2's monthly invoice (a gas year in twelfths, a quarter in thirds, each month at the tariff valid in it), raised by the row's auction surcharge: capacity × tariff + capacity × tariff × surcharge / 100. The surcharged fee SHALL be computed exactly and rounded to cents once, and its monthly invoice SHALL be split in the same proportions as tab 2's invoice, so that it adds up to the fee (Eustream's equal thirds or twelfths stay equal). With no surcharge the fee and invoice are tab 2's. The capacity fee guarantee follows Operational Order 7.6.2:
@@ -482,3 +490,50 @@ When Bulgartransgaz is the chosen TSO, the tab SHALL show, under the TSO dropdow
 #### Scenario: Bulgartransgaz description
 - **WHEN** Bulgartransgaz is the chosen TSO
 - **THEN** the tab shows a closed expander "How Bulgartransgaz calculates the financial guarantee" that mentions 6%, 25%, 70%, 100%, half of the auction premium and EUR 2,500
+
+### Requirement: GASCADE deposit
+For GASCADE, a row's capacity fee SHALL be the total that tab 2 shows for the same point, instrument, period, capacity and unit, in EUR, raised by the row's auction surcharge and rounded to cents once, as for the other TSOs. A GASCADE row SHALL have no guarantee of its own, no GfON, commodity / volume fee or VAT.
+
+When the list holds at least one GASCADE row, the tab SHALL show under the total table a "GASCADE deposit" section with two boxes, "Deposit as of: year" (last year to three years ahead) and "Deposit as of: month" (January to December), starting on the current month, and a one-row table with the columns:
+- As of: the chosen month, e.g. "2026-12";
+- (a) Twice the average month, past 12 months: e.g. "235,978.09 (2 × 235,978.09 / 2)", or "0.00 (no GASCADE month before)";
+- (b) The two following months;
+- Deposit: the higher of (a) and (b);
+
+followed by the note "The higher of (a) and (b), in EUR, for the GASCADE rows of the list; it is added to the EUR total's capacity fee guarantee and total guarantee. Only the listed bookings count." Without a GASCADE row the section SHALL NOT be shown.
+
+The deposit SHALL follow Section 36.6 of GASCADE's General Terms & Conditions for Entry/Exit Contracts (dated 31 July 2024) for all GASCADE rows together, as of the chosen month M. Each calendar month's charges SHALL be the sum of the rows' monthly invoice lines of that month, with the surcharge.
+- (a) SHALL be twice the average monthly charges of the 12 months before M; when the first month with a GASCADE charge before M is later than 12 months before M, the months from that first month to the month before M SHALL be used instead (months without a charge in between count); the result SHALL be rounded to cents (halves away from zero) once; with no charge before M, (a) SHALL be 0.
+- (b) SHALL be the charges of the two months after M.
+
+Bookings whose months fall after M + 2 count in neither part. The rule for the first 6 months after admission SHALL NOT be used.
+
+#### Scenario: Deposit of a gas year and a month
+- **WHEN** the list holds VIP Brandov-GASPOOL DE>CZ, Gas year 2026/27, 200,000 kWh/h and Month 2027-01, 450,000 kWh/h, as of December 2026
+- **THEN** (a) is 235,978.09 (October and November 2026, 235,978.09 over 2 months, doubled), (b) is 585,551.03 (January 2027: 124,169.86 + 349,227.74; February 2027: 112,153.43) and the deposit 585,551.03 EUR
+
+#### Scenario: Before any GASCADE month
+- **WHEN** the same list is as of September 2026
+- **THEN** (a) is "0.00 (no GASCADE month before)", (b) is 235,978.09 (October and November 2026) and the deposit 235,978.09
+
+#### Scenario: Later in the gas year
+- **WHEN** the same list is as of June 2027
+- **THEN** (a) is 327,489.13 (October 2026 to May 2027, 1,309,956.52 over 8 months, doubled), (b) is 248,339.72 (July and August 2027) and the deposit 327,489.13
+
+#### Scenario: No GASCADE row
+- **WHEN** the list holds only rows of other TSOs
+- **THEN** the "GASCADE deposit" section is not shown
+
+### Requirement: Description of GASCADE's rule
+When GASCADE is the chosen TSO, the tab SHALL show, under the TSO dropdown, a closed expander "How GASCADE calculates the financial guarantee". The description SHALL be taken from Section 36 of GASCADE's General Terms & Conditions for Entry/Exit Contracts (dated 31 July 2024, applicable from 1 October 2024; the German version prevails) and SHALL cover:
+- when a deposit is asked (36.1–36.2): only in justified cases, such as arrears or no rating of at least BBB- (S&P, Fitch), Baa3 (Moody's), D&B Risk Indicator 3 or Creditreform class I or II, and the 5 business days to rebut;
+- how much (36.6): the higher of twice the average monthly charges of the past 12 months and the charges of the two following months; that the tab works out one deposit for all GASCADE rows as of the "Deposit as of" month, and that only listed bookings count;
+- the rule for the first 6 months after admission, not used by the tab;
+- no VAT (reverse charge for a Hungarian shipper);
+- when (36.4, 36.7): within 7 business days of the request; bookings may be limited to what the deposits cover;
+- how long (36.5 d, 36.9–36.10): valid at least 12 calendar months, expiring no later than two months after the contract ends; a new deposit within 7 days after a draw; a review every six months;
+- the forms (36.3, 36.5, 36a): bank guarantee from a bank authorised in Germany rated at least A- / A3, corporate guarantee up to 10% of liable equity, cash or assigned receivables if GASCADE accepts, or advance payment instead.
+
+#### Scenario: GASCADE description
+- **WHEN** GASCADE is the chosen TSO
+- **THEN** the tab shows a closed expander "How GASCADE calculates the financial guarantee" that mentions Section 36, the past 12 months, the two following months and one deposit for all GASCADE rows

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from core import tariffs
+from core import guarantee, tariffs
 
 from .helpers import corridor_points, make_frame, make_row
 
@@ -616,7 +616,7 @@ def select_rows(at, rows):
 def test_tab3_offers_eustream_and_shows_the_ceghix_box_only_for_booked_capacity(real_app):
     at = real_app
     assert at.selectbox(key="guar_tso").options == [
-        "Eustream", "Gas Connect Austria", "FGSZ", "NET4GAS", "Bulgartransgaz"]
+        "Eustream", "Gas Connect Austria", "FGSZ", "NET4GAS", "Bulgartransgaz", "GASCADE"]
     assert at.selectbox(key="guar_tso").value == "EUSTR"
     eustream_points = at.selectbox(key="guar_point_EUSTR").options
     assert "Balassagyarmat SK>HU (21Z000000000358C)" in eustream_points
@@ -952,6 +952,60 @@ def test_tab3_bulgartransgaz_rows_and_the_bundled_column(real_app):
     assert table["Bundled"].tolist() == ["Yes", "No", "–"]
     assert table["Commodity / volume fee"].tolist() == ["–", "–", "6,451,776"]  # FGSZ's volume fee brings them back
     assert "Commodity / volume fee guarantee" in total.columns
+
+
+BRANDOV_EXIT = "VIP Brandov-GASPOOL DE>CZ"
+
+
+def test_tab3_gascade_inputs_and_description(real_app):
+    at = real_app
+    at.selectbox(key="guar_tso").select("GASCADE").run()
+    assert at.selectbox(key="guar_point_GASCADE").options == [
+        "VIP Brandov-GASPOOL CZ>DE (21Z0000000004863)", "VIP Brandov-GASPOOL DE>CZ (21Z0000000004863)"]
+    assert at.text_input(key="guar_surcharge").value == ""
+    assert "guar_stage" not in {r.key for r in at.radio}
+    assert "guar_bundled" not in {c.key for c in at.checkbox}
+    assert not {"guar_ceghix", "guar_ote", "guar_czk_rate"} & {t.key for t in at.text_input}
+    expander = next(e for e in at.expander if e.label == "How GASCADE calculates the financial guarantee")
+    text = " ".join(m.value for m in expander.markdown)
+    for phrase in ("Section 36", "past 12 months", "two following months", "one deposit for all GASCADE rows"):
+        assert phrase in text
+
+
+def test_tab3_gascade_rows_and_one_deposit_as_of_a_month(real_app):
+    at = real_app
+    add_booking(at, tso="GASCADE", point_label=BRANDOV_EXIT, capacity="200000", instrument="gas_year", gas_year=2026)
+    add_booking(at, tso="GASCADE", point_label=BRANDOV_EXIT, capacity="450000", instrument="month", m_year=2027,
+                month=1)
+    at.selectbox(key="guar_gascade_year").set_value(2026)
+    at.selectbox(key="guar_gascade_month").set_value(12).run()
+    table, total, deposit = frames(at)[-3:]
+    assert list(table.columns) == [
+        "TSO", "Network point", "Product", "Capacity", "Surcharge (%)", "Currency",
+        "Capacity fee", "Capacity fee guarantee", "VAT", "Total guarantee",
+    ]
+    assert table.values.tolist() == [
+        ["GASCADE", BRANDOV_EXIT, "Gas year 2026/27", "200,000 kWh/h", "–", "EUR", "1,449,397.26", "–", "–", "–"],
+        ["GASCADE", BRANDOV_EXIT, "Month 2027-01", "450,000 kWh/h", "–", "EUR", "349,227.74", "–", "–", "–"],
+    ]
+    assert deposit.values.tolist() == [
+        ["2026-12", "235,978.09 (2 × 235,978.09 / 2)", "585,551.03", "585,551.03"]]
+    assert total.values.tolist() == [["Total", "EUR", "1,798,625.00", "585,551.03", "0.00", "585,551.03"]]
+
+    at.selectbox(key="guar_gascade_month").set_value(9).run()  # before any GASCADE month: only (b)
+    _, total, deposit = frames(at)[-3:]
+    assert deposit.values.tolist() == [
+        ["2026-09", "0.00 (no GASCADE month before)", "235,978.09", "235,978.09"]]
+    assert total.values.tolist()[0][-1] == "235,978.09"
+
+
+def test_tab3_gascade_deposit_section_only_with_a_gascade_row(real_app):
+    at = real_app
+    add_booking(at, tso="Bulgartransgaz", point_label=KULATA_EXIT, q_year=2026, quarter=4)
+    assert "guar_gascade_year" not in {s.key for s in at.selectbox}
+    add_booking(at, tso="GASCADE", point_label=BRANDOV_EXIT, q_year=2026, quarter=4)
+    assert "guar_gascade_month" in {s.key for s in at.selectbox}
+    assert any(c.value == guarantee.GASCADE_DEPOSIT_NOTE for c in at.caption)
 
 
 def test_tab3_remove_selected_rows_and_clear(real_app):
