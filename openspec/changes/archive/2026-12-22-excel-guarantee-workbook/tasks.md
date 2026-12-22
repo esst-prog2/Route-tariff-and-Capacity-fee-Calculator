@@ -11,7 +11,7 @@
 - [x] 2.1 Structure tests (`tests/test_guarantee_workbook.py`)
 - [x] 2.2 Excel check against `core/guarantee.py` for every point, product, stage and surcharge, the messages, totals and GASCADE deposit (`tests/test_guarantee_workbook_excel.py`, `tests/guarantee_excel_check.ps1`)
 - [x] 2.3 Excel check of the snapshot macro (`tests/guarantee_macro_check.ps1`)
-- [ ] 2.4 The user enters their bookings in Excel, saves a snapshot and checks the figures by hand
+- [x] 2.4 The user enters their bookings in Excel, saves a snapshot and checks the figures by hand
 
 ## 3. Docs
 
