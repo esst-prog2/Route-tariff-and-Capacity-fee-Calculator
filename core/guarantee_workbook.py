@@ -31,7 +31,7 @@ from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import fee, guarantee, money, periods
-from .points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GASCADE, GCA, NET4GAS, Catalog, Point, tso_name
+from .points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GASCADE, GCA, GTS, NET4GAS, Catalog, Point, tso_name
 from .tariffs import HOURS_PER_UNIT, TariffTable
 from .workbook import WorkbookError, stretches
 
@@ -45,7 +45,7 @@ GAS_YEARS_AHEAD = 3  # the period lists run to this many gas years after the bui
 DASH = "–"
 STAGE_MESSAGE = "Choose a stage from the list."
 SHORT_NAMES = {EUSTREAM: "Eustream", GCA: "GCA", FGSZ: "FGSZ", NET4GAS: "NET4GAS", BULGARTRANSGAZ: "Bulgartransgaz",
-               GASCADE: "GASCADE"}  # snapshot sheet names: "<short name> 2026-12-22"
+               GASCADE: "GASCADE", GTS: "GTS"}  # snapshot sheet names: "<short name> 2026-12-22"
 DAY_HINT = "Type the day as YYYY-MM-DD"
 
 INPUT_FILL = PatternFill("solid", fgColor="FFF2CC")
@@ -335,7 +335,8 @@ def _write_notes(ws, tsos) -> None:
             row += 1
         row += 1
     ws.cell(row, 1, guarantee.GASCADE_DEPOSIT_NOTE).alignment = Alignment(wrap_text=True)
-    ws.cell(row + 1, 1, guarantee.GCA_DAY_NOTE).alignment = Alignment(wrap_text=True)
+    ws.cell(row + 1, 1, guarantee.GTS_EXPOSURE_NOTE).alignment = Alignment(wrap_text=True)
+    ws.cell(row + 2, 1, guarantee.GCA_DAY_NOTE).alignment = Alignment(wrap_text=True)
     ws.protection.sheet = True
 
 
@@ -351,9 +352,9 @@ class _Row:
         "firstmiss", "surch_ok", "surch", "staged", "stage_pos", "booked", "ceghix_ok", "n4exit", "ote_ok",
         "czk_ok", "bundled", "msg", "ok", "equal", "wsum0", "price", "exact0", "total0", "minor0", "wsum",
         "left1", "exact", "total", "minor", "asum", "w2sum", "left2", "two", "is_eu", "is_gca", "is_fgsz",
-        "is_n4g", "is_bg", "gfon", "gfong", "comm", "commg", "capg", "vol", "volg", "fvat", "counted",
+        "is_n4g", "is_bg", "is_gts", "gfon", "gfong", "comm", "commg", "capg", "vol", "volg", "fvat", "counted",
         "reserved", "bvat", "has_gfon", "has_comm", "has_capg", "has_gfong", "has_commg", "has_vat", "v_capg",
-        "v_commg", "v_vat", "total_g", "has_total", "gca_day",
+        "v_commg", "v_vat", "total_g", "has_total", "gca_day", "gts_gy",
     ]
     ARRAYS = ["present", "first", "last", "days", "mi", "off", "inr", "mprice", "cov", "miss", "w0", "w", "sh1",
               "fl1", "fr1", "rk1", "a", "w2", "sh2", "fl2", "fr2", "rk2", "b", "gm", "rate", "cm", "gb", "gmi"]
@@ -498,6 +499,7 @@ def _row_formulas(h: _Row, r: int) -> dict[tuple[str, int | None], str]:
         "is_fgsz": f'AND({{ok}},{{tso}}="{FGSZ}")',
         "is_n4g": f'AND({{ok}},{{tso}}="{NET4GAS}")',
         "is_bg": f'AND({{ok}},{{tso}}="{BULGARTRANSGAZ}")',
+        "is_gts": f'AND({{ok}},{{tso}}="{GTS}")',
         # Eustream (7.6.2): two months' payment for a gas year or quarter, the whole payment otherwise; the GfON
         # once booked. Amounts in minor units (cents).
         "gfon": f"IF(AND({{is_eu}},{{booked}}),ROUND(ROUND(SUM({rng('gm')})*10^{{dec}},6),0),0)",
@@ -516,7 +518,9 @@ def _row_formulas(h: _Row, r: int) -> dict[tuple[str, int | None], str]:
                  f"IF({{is_gca}},IF({{inst}}=1,SUM({rng('b', 3)}),IF({{inst}}=2,SUM({rng('b', 2)}),SUM({rng('b')}))),"
                  "IF({is_fgsz},ROUND(ROUND({minor}*CHOOSE({inst},"
                  + ",".join(_fraction(guarantee.FGSZ_CAPACITY_SHARE[i]) for i in fee.INSTRUMENTS) + "),6),0),"
-                 f"IF({{is_n4g}},MAX({rng('b')}),0))))"),
+                 f"IF({{is_n4g}},MAX({rng('b')}),"
+                 # GTS (Annex 1 B1.5): the dearest month times the months, at most 3.
+                 f"IF({{is_gts}},MAX({rng('b')})*MIN({guarantee.GTS_MAX_MONTHS},{{nmonths}}),0)))))"),
         # FGSZ (7.5): the volume fee at exit points, times its share and k; VAT on both parts.
         "vol": f'IF(AND({{is_fgsz}},{{dir}}="{EXIT}"),{{kwh_d}}*{{pdays}}/1000*{_fraction(guarantee.FGSZ_VOLUME_FEE)},0)',
         "volg": ("IF({is_fgsz},ROUND(ROUND({vol}*CHOOSE({inst},"
@@ -532,7 +536,7 @@ def _row_formulas(h: _Row, r: int) -> dict[tuple[str, int | None], str]:
         # Which amounts the row has ("–" otherwise), as GuaranteeResult's None fields.
         "has_gfon": "AND({is_eu},{booked})",
         "has_comm": "OR({is_gca},{is_fgsz},{is_n4g})",
-        "has_capg": "OR({is_eu},AND({is_gca},{inst}<>4),{is_fgsz},{is_n4g},{is_bg})",
+        "has_capg": "OR({is_eu},AND({is_gca},{inst}<>4),{is_fgsz},{is_n4g},{is_bg},{is_gts})",
         "has_gfong": "AND({is_eu},{booked})",
         "has_commg": "OR(AND({is_gca},{inst}<>4),{is_fgsz})",
         "has_vat": "OR({is_fgsz},{is_bg})",
@@ -543,6 +547,8 @@ def _row_formulas(h: _Row, r: int) -> dict[tuple[str, int | None], str]:
                     "+IF({has_vat},{v_vat},0)"),
         "has_total": "OR({has_capg},{has_gfong},{has_commg},{has_vat})",
         "gca_day": "AND({is_gca},{inst}=4)",
+        # A GTS row's gas year (the year of the 1 October it falls after), for the exposure as of a month.
+        "gts_gy": 'IF({is_gts},YEAR({start})-IF(MONTH({start})<10,1,0),"")',
     }
     assert list(s) == _Row.SCALARS, set(s) ^ set(_Row.SCALARS)
 
@@ -672,6 +678,9 @@ def _write_calculator(ws, names: _Names, tsos, source_name: str, today: date) ->
             sum_text = f'SUMIFS({rows_of(name)},{rows_of("Currency")},"{currency}")'
             if currency == money.EUR and name in ("Capacity fee guarantee", "Total guarantee"):
                 sum_text += "+IF($D$16<>\"\",$D$16,0)"  # GASCADE's deposit, in EUR
+                # GTS: not every GTS row, only those of the gas year in the exposure block ($P$18).
+                sum_text += (f'-SUMIFS({rows_of(name)},{tso_col},"{GTS}",{ok_col},TRUE)'
+                             "+IF($P$18<>\"\",$P$18,0)")
                 present_here = f"OR({present},{gascade_on})"
             else:
                 present_here = present
@@ -753,6 +762,37 @@ def _write_calculator(ws, names: _Names, tsos, source_name: str, today: date) ->
                        ("out_gascade_deposit", f"D{g0 + 2}"), ("out_gascade_a", f"D{g0 + 3}"),
                        ("out_gascade_b", f"D{g0 + 4}"), ("out_gascade_months", f"F{g0 + 1}"),
                        ("out_gascade_past", f"G{g0 + 1}")):
+        names.add(name, f"'{SHEET}'!${cell[0]}${cell[1:]}")
+    # --- GTS exposure, beside the GASCADE deposit: the GTS rows of one gas year ---
+    gts_on = f'COUNTIFS({tso_col},"{GTS}",{ok_col},TRUE)>0'
+    ws[f"M{g0}"] = "GTS exposure (the GTS rows of one gas year, Annex 1 B1.5)"
+    ws[f"M{g0}"].font = Font(bold=True, size=12)
+    ws[f"M{g0 + 1}"] = "Exposure as of: year"
+    ws[f"P{g0 + 1}"] = "=YEAR(TODAY())"
+    ws[f"Q{g0 + 1}"] = "month"
+    ws[f"R{g0 + 1}"] = "=MONTH(TODAY())"
+    for cell in (f"P{g0 + 1}", f"R{g0 + 1}"):
+        _input_cell(ws[cell])
+    gy = f"($P${g0 + 1}-IF($R${g0 + 1}<10,1,0))"
+    gy_col = h.column("gts_gy")
+    ws[f"M{g0 + 2}"] = "Gas year"
+    ws[f"P{g0 + 2}"] = f'=IF({gts_on},{gy}&"/"&RIGHT({gy}+1,2),"")'
+    ws[f"M{g0 + 3}"] = "GTS rows counted"
+    ws[f"P{g0 + 3}"] = f'=IF({gts_on},COUNTIFS({gy_col},{gy}),"")'
+    ws[f"M{g0 + 4}"] = "Exposure (EUR)"
+    ws[f"P{g0 + 4}"] = f'=IF({gts_on},ROUND(SUMIFS({rows_of("Total guarantee")},{gy_col},{gy}),2),"")'
+    ws[f"M{g0 + 5}"] = guarantee.GTS_EXPOSURE_NOTE
+    ws[f"M{g0 + 5}"].font = NOTE_FONT
+    for row in (g0 + 2, g0 + 3, g0 + 4):
+        ws[f"P{row}"].border = BOX
+        ws[f"P{row}"].alignment = Alignment(horizontal="right")
+    ws[f"P{g0 + 4}"].number_format = MONEY
+    ws[f"P{g0 + 4}"].font = HEADER_FONT
+    ws[f"P{g0 + 4}"].fill = TOTAL_FILL
+    assert g0 + 4 == 18  # the EUR total reads the exposure from $P$18
+    for name, cell in (("in_gts_year", f"P{g0 + 1}"), ("in_gts_month", f"R{g0 + 1}"),
+                       ("out_gts_gas_year", f"P{g0 + 2}"), ("out_gts_rows", f"P{g0 + 3}"),
+                       ("out_gts_exposure", f"P{g0 + 4}")):
         names.add(name, f"'{SHEET}'!${cell[0]}${cell[1:]}")
     ws[f"A{g0 + 6}"] = (f'=IF(COUNTIFS({h.column("gca_day")},TRUE)>0,"{guarantee.GCA_DAY_NOTE}","")')
     ws[f"A{g0 + 6}"].font = NOTE_FONT

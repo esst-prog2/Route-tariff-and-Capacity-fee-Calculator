@@ -16,7 +16,8 @@ from typing import Callable
 from .fee import DAY, GAS_YEAR, MONTH, QUARTER, FeeError, FeeResult, calculate_fee
 from .money import (CZK, minor_to_major, parse_fx_rate, parse_number, rate_message, round_minor,
                     split_by_weights)
-from .points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GASCADE, GCA, NET4GAS, Point
+from . import periods
+from .points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GASCADE, GCA, GTS, NET4GAS, Point
 from .tariffs import TariffTable
 
 AUCTION = "Capacity auction"  # the guarantee covers the capacity fee only
@@ -422,6 +423,62 @@ GASCADE applies this to **all of the shipper's bookings together**, so this tab 
 """
 
 # Each supported TSO's guarantee rules in words, shown on tab 3 when the TSO is chosen.
+GTS_MAX_MONTHS = 3  # Transmission Code Gas TSO, Annex 1 B1.5: three times the maximum monthly invoice
+
+
+def gts_guarantee(result: FeeResult, ceghix: Fraction | None = None) -> GuaranteeResult:
+    """Gasunie Transport Services, Transmission Code Gas TSO Annex 1 B1.5, for a recognised programme-responsible
+    party: the exposure of a contract longer than three months is 3 x its maximum monthly invoice; a shorter one counts
+    in proportion to its months, so the dearest invoice line (with the auction surcharge) times the invoice's months,
+    at most 3: a gas year or quarter 3 x its dearest month, a month or a day its whole fee. No VAT (reverse charge
+    for a Hungarian shipper), GfON or commodity fee."""
+    exposure = max(line.amount for line in result.invoice) * min(GTS_MAX_MONTHS, len(result.invoice))
+    return GuaranteeResult(result, result.total, exposure)
+
+
+
+@dataclass(frozen=True)
+class GtsExposure:
+    """GTS's exposure as of month `as_of` (year, month): the GTS rows of that month's gas year, in euro cents."""
+
+    as_of: tuple[int, int]
+    gas_year: int  # the start year of the gas year that holds `as_of`
+    rows: int  # the GTS rows counted: those starting in that gas year
+    exposure: int  # the sum of their guarantees
+
+
+def gts_exposure(results, as_of: tuple[int, int]) -> GtsExposure:
+    """The exposure for all GTS rows `results` (`GuaranteeResult`s) as of month `as_of`: only the rows of the gas year
+    holding `as_of` count (each with its own 3 x the dearest month, or its whole fee), so the bookings of other gas
+    years are not added to it."""
+    gas_year = periods.gas_year_start_year(date(as_of[0], as_of[1], 1))
+    counted = [r for r in results if periods.gas_year_start_year(r.fee.start) == gas_year]
+    return GtsExposure(as_of, gas_year, len(counted), sum(r.total_guarantee for r in counted))
+
+
+GTS_EXPOSURE_NOTE = ("The GTS rows of the chosen month's gas year (1 October to 30 September), each with its own "
+                     "guarantee, in EUR; this amount, not every GTS row, goes into the EUR total's capacity fee "
+                     "guarantee and total guarantee. Only the listed bookings count.")
+
+GTS_NOTE = """**How Gasunie Transport Services sets the financial security** (Transmission Code Gas TSO, valid from 3 June 2020, Annex 1 Creditworthiness requirements; GTS's English translation, only the decisions of the Dutch Authority for Consumers and Markets (ACM) are binding)
+
+**How much** (B1.5). GTS does not ask a fixed deposit per contract. It compares the shipper's **exposure** with the **credit limit** it assigns. The exposure from contracting entry and exit capacity is, for a recognised programme-responsible party (shipper), **3 × the maximum monthly invoice** for a contract of more than three months; a shorter contract counts in proportion to its length compared with three months. This tab works out that exposure for each booking, from the monthly invoice including any auction surcharge, and counts in the total only the bookings of **one gas year**, the one holding the month chosen in "Exposure as of" under the list (in December 2026, gas year 2026/27; in October 2027, gas year 2027/28):
+- **Gas year or quarter:** 3 × its most expensive month.
+- **Month or day:** the whole fee.
+- An **end user with exit capacity** counts 3 × the maximum monthly invoice **minus €20,000 per month**; this tab uses the shipper's formula.
+- B1.5 counts the invoice **including VAT**. This tab adds none, because cross-border transmission for a Hungarian shipper is reverse-charged.
+- Invoices past due for more than two months, and the **balancing exposure** (imbalance, WDM transactions, allocation deviations, the Linepack Flexibility Service), add to the exposure; they are not included in this tab.
+
+**Credit limit and risk category** (B1.1–B1.3, B1.6). GTS assigns a risk category from the lower of the Moody's and S&P ratings, or the last three years' annual accounts: **low** (A or better), **medium** (Baa1/Baa2, BBB+/BBB) or **high** (Baa3/BBB- or lower, or no rating or accounts). The initial credit limit is **6%** (low) or **3%** (medium) of shareholders' equity minus intangible fixed assets, raised or lowered by 10% for a positive or negative net profit and by 5% for a positive or negative operating cash flow; GTS charges a standard **€100,000** imbalance reservation against it. A **high-risk** party's credit limit equals the financial security it provides. This tab does not subtract any credit limit.
+
+**When** (B1.4, B1.10). A high-risk party must provide financial security; a low or medium-risk party may provide more to raise its credit limit. Contracts can be concluded only up to the credit limit, which must at least cover the exposure; additional security is due immediately when the exposure exceeds it (and within five business days of GTS's request after a significant deterioration, B1.8). An end user with exit capacity provides it no later than two months before the contract starts. If the exposure exceeds the credit limit, GTS may reject nominations, and a substantial excess (EUR 100,000 or more, over 5%, or for over 24 hours) may cost the licence.
+
+**How long** (B1.4). The financial security must stay valid for at least **4 months after the contract expires**.
+
+**Forms** (B1.4). GTS publishes the accepted types of financial security on its website.
+"""
+
+
 GUARANTEE_NOTES: dict[str, str] = {
     EUSTREAM: EUSTREAM_NOTE,
     GCA: GCA_NOTE,
@@ -429,6 +486,7 @@ GUARANTEE_NOTES: dict[str, str] = {
     NET4GAS: NET4GAS_NOTE,
     BULGARTRANSGAZ: BULGARTRANSGAZ_NOTE,
     GASCADE: GASCADE_NOTE,
+    GTS: GTS_NOTE,
 }
 
 
@@ -439,6 +497,7 @@ GUARANTEE_RULES: dict[str, Callable[[FeeResult, Fraction | None], GuaranteeResul
     NET4GAS: net4gas_guarantee,
     BULGARTRANSGAZ: bulgartransgaz_guarantee,
     GASCADE: gascade_guarantee,
+    GTS: gts_guarantee,
 }
 
 # TSOs whose guarantee depends on the stage (and, once booked, on the CEGHIX); tab 3 asks for both only for them.

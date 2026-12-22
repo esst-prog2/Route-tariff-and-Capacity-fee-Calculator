@@ -617,6 +617,25 @@ def gascade_deposit_section(fees, today: date):
     return deposit
 
 
+GTS_EXPOSURE_COLUMNS = ("As of", "Gas year", "GTS rows counted", "Exposure")
+
+
+def gts_exposure_section(results, today: date):
+    """The "Exposure as of" month boxes and GTS's exposure: the GTS rows of that month's gas year (in EUR)."""
+    st.markdown("**GTS exposure** (the GTS rows of one gas year, Transmission Code Gas TSO Annex 1 B1.5)")
+    left, right = st.columns(2)
+    years = list(range(today.year - 1, today.year + 3))
+    year = left.selectbox("Exposure as of: year", years, index=years.index(today.year), key="guar_gts_year")
+    month = right.selectbox("Exposure as of: month", range(1, 13), index=today.month - 1,
+                            format_func=lambda m: date(2000, m, 1).strftime("%B"), key="guar_gts_month")
+    exposure = guarantee.gts_exposure(results, (year, month))
+    st.dataframe(pd.DataFrame([dict(zip(GTS_EXPOSURE_COLUMNS, (
+        f"{year}-{month:02d}", periods.gas_year_label(exposure.gas_year), exposure.rows,
+        money.format_amount(exposure.exposure, money.EUR))))]), hide_index=True)
+    st.caption(guarantee.GTS_EXPOSURE_NOTE)
+    return exposure
+
+
 def guarantee_tab(table, catalog: points.Catalog) -> None:
     today = date.today()
     tso = st.selectbox("TSO", list(guarantee.GUARANTEE_RULES), format_func=points.tso_name, key="guar_tso")
@@ -691,6 +710,13 @@ def guarantee_tab(table, catalog: points.Catalog) -> None:
         deposit = gascade_deposit_section(gascade_fees, today)
         for column in ("Capacity fee guarantee", "Total guarantee"):  # GASCADE rows are in EUR
             sums[money.EUR][column] += deposit.deposit
+    gts_results = [r for b, r in zip(rows, results)
+                   if b["point"].tso == points.GTS and not isinstance(r, fee.FeeError)]
+    if gts_results:
+        exposure = gts_exposure_section(gts_results, today)
+        every_row = sum(r.total_guarantee for r in gts_results)
+        for column in ("Capacity fee guarantee", "Total guarantee"):  # GTS rows are in EUR
+            sums[money.EUR][column] += exposure.exposure - every_row
     rates = {}
     for currency in sums:
         if currency == money.EUR:

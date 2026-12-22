@@ -27,6 +27,7 @@ EUSTREAM = "EUSTR"
 GCA = "GCA"
 NET4GAS = "NET4GAS"
 GASCADE = "GASCADE"
+GTS = "GTS"  # Gasunie Transport Services
 TAG = "TAG"
 
 

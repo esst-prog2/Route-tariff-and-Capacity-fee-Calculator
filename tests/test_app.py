@@ -616,7 +616,8 @@ def select_rows(at, rows):
 def test_tab3_offers_eustream_and_shows_the_ceghix_box_only_for_booked_capacity(real_app):
     at = real_app
     assert at.selectbox(key="guar_tso").options == [
-        "Eustream", "Gas Connect Austria", "FGSZ", "NET4GAS", "Bulgartransgaz", "GASCADE"]
+        "Eustream", "Gas Connect Austria", "FGSZ", "NET4GAS", "Bulgartransgaz", "GASCADE",
+        "Gasunie Transport Services"]
     assert at.selectbox(key="guar_tso").value == "EUSTR"
     eustream_points = at.selectbox(key="guar_point_EUSTR").options
     assert "Balassagyarmat SK>HU (21Z000000000358C)" in eustream_points
@@ -1060,3 +1061,62 @@ def test_right_password_opens_the_calculator():
     assert not at.exception, [e.value for e in at.exception]
     assert len(at.tabs) == 3
     assert not [t for t in at.text_input if t.label == "Password"]
+
+
+TTF_EXIT = "VIP TTF-THE-H DE>NL"
+
+
+def test_tab3_gts_inputs_and_description(real_app):
+    at = real_app
+    at.selectbox(key="guar_tso").select("Gasunie Transport Services").run()
+    assert at.selectbox(key="guar_point_GTS").options == [
+        "VIP TTF-THE-H DE>NL (21Z0019743987060)", "VIP TTF-THE-H NL>DE (21Z0019743987060)"]
+    assert "guar_stage" not in {r.key for r in at.radio}
+    assert "guar_bundled" not in {c.key for c in at.checkbox}
+    assert not {"guar_ceghix", "guar_ote", "guar_czk_rate"} & {t.key for t in at.text_input}
+    expander = next(e for e in at.expander
+                    if e.label == "How Gasunie Transport Services calculates the financial guarantee")
+    text = " ".join(m.value for m in expander.markdown)
+    for phrase in ("Annex 1", "3 × the maximum monthly invoice", "minus €20,000 per month", "reverse-charged",
+                   "4 months after the contract expires"):
+        assert phrase in text
+
+
+def test_tab3_gts_rows_take_three_times_the_dearest_month(real_app):
+    at = real_app
+    add_booking(at, tso="Gasunie Transport Services", point_label=TTF_EXIT, q_year=2026, quarter=4)
+    add_booking(at, tso="Gasunie Transport Services", point_label=TTF_EXIT, instrument="month", m_year=2027, month=1)
+    at.selectbox(key="guar_gts_year").set_value(2026)
+    at.selectbox(key="guar_gts_month").set_value(12).run()  # both rows are in gas year 2026/27
+    table, total, _ = frames(at)[-3:]
+    assert list(table.columns) == [
+        "TSO", "Network point", "Product", "Capacity", "Surcharge (%)", "Currency",
+        "Capacity fee", "Capacity fee guarantee", "VAT", "Total guarantee",
+    ]
+    assert table.values.tolist() == [
+        ["Gasunie Transport Services", TTF_EXIT, "Quarter 2026 Q4", "100,000 kWh/h", "–", "EUR", "200,589.50",
+         "202,769.82", "–", "202,769.82"],
+        ["Gasunie Transport Services", TTF_EXIT, "Month 2027-01", "100,000 kWh/h", "–", "EUR", "119,567.43",
+         "119,567.43", "–", "119,567.43"],
+    ]
+    assert total.values.tolist() == [["Total", "EUR", "320,156.93", "322,337.25", "0.00", "322,337.25"]]
+
+
+def test_tab3_gts_total_counts_only_the_gas_year_as_of_a_month(real_app):
+    at = real_app
+    add_booking(at, tso="Gasunie Transport Services", point_label=TTF_EXIT, q_year=2026, quarter=4)
+    add_booking(at, tso="Gasunie Transport Services", point_label=TTF_EXIT, instrument="gas_year", gas_year=2027)
+    at.selectbox(key="guar_gts_year").set_value(2026)
+    at.selectbox(key="guar_gts_month").set_value(12).run()
+    table, total, exposure = frames(at)[-3:]
+    gas_year_guarantee = table.values.tolist()[1][-1]  # the 2027/28 row keeps its own guarantee
+    assert table.values.tolist()[0][-1] == "202,769.82"
+    assert list(exposure.columns) == ["As of", "Gas year", "GTS rows counted", "Exposure"]
+    assert exposure.values.tolist() == [["2026-12", "2026/27", 1, "202,769.82"]]
+    assert total.values.tolist()[0][-3:] == ["202,769.82", "0.00", "202,769.82"]
+
+    at.selectbox(key="guar_gts_year").set_value(2027)
+    at.selectbox(key="guar_gts_month").set_value(10).run()
+    _, total, exposure = frames(at)[-3:]
+    assert exposure.values.tolist() == [["2027-10", "2027/28", 1, gas_year_guarantee]]
+    assert total.values.tolist()[0][-1] == gas_year_guarantee
