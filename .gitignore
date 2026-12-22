@@ -6,6 +6,7 @@ data/private/
 !data/real/*.xlsx
 # The Capacity Fee Workbook, built from the real tariffs only (python build_workbook.py).
 !excel/*.xlsx
+!excel/*.xlsm
 
 __pycache__/
 .pytest_cache/
