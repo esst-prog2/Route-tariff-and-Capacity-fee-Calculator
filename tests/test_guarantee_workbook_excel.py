@@ -259,10 +259,39 @@ def test_gascade_deposit_matches_the_app(workbook_path, tmp_path):
     assert out[0]["out_gascade_deposit"] == pytest.approx(585551.03)  # the 2026-12-21 log line's example
 
 
+
+def test_gts_exposure_counts_one_gas_year_as_in_the_app(workbook_path, tmp_path):
+    table, catalog = data()
+    de_nl = point(points.GTS, "VIP TTF-THE-H", "DE>NL")
+    nl_de = point(points.GTS, "VIP TTF-THE-H", "NL>DE")
+    bookings = [Booking(de_nl, fee.GAS_YEAR, "2026/27", capacity=100000),
+                Booking(de_nl, fee.QUARTER, "2026 Q4", capacity=50000, surcharge=10),
+                Booking(nl_de, fee.MONTH, "2027-09", capacity=20000),
+                Booking(de_nl, fee.GAS_YEAR, "2027/28", capacity=100000),
+                Booking(nl_de, fee.DAY, "2027-10-05", capacity=30000),
+                Booking(de_nl, fee.MONTH, "2025-12", capacity=10000)]
+    results = [b.expected(table) for b in bookings]
+    months = [(2026, 12), (2027, 10), (2027, 9), (2026, 1), (2029, 3)]
+    batches = [{"rows": [b.row(catalog) for b in bookings],
+                "names": {"in_gts_year": y, "in_gts_month": m},
+                "read": ["out_gts_gas_year", "out_gts_rows", "out_gts_exposure", "out_total_row_EUR"]}
+               for y, m in months]
+    out = run_excel(workbook_path, batches, tmp_path)
+    for got, as_of in zip(out, months):
+        exposure = guarantee.gts_exposure(results, as_of)
+        assert got["out_gts_gas_year"] == periods.gas_year_label(exposure.gas_year)
+        assert got["out_gts_rows"] == exposure.rows
+        assert round(got["out_gts_exposure"], 2) == exposure.exposure / 100
+        totals = dict(zip(AMOUNT_COLUMNS, got["out_total_row_EUR"][0]))
+        assert round(totals["Capacity fee"], 2) == sum(r.capacity_fee for r in results) / 100
+        assert round(totals["Capacity fee guarantee"], 2) == exposure.exposure / 100
+        assert round(totals["Total guarantee"], 2) == exposure.exposure / 100
+    assert [g["out_gts_rows"] for g in out] == [3, 2, 3, 1, 0]
+
 def test_totals_per_currency_and_in_eur(workbook_path, tmp_path):
     table, catalog = data()
     bookings = [b for b in all_bookings() if not isinstance(b.expected(table), fee.FeeError)
-                and b.point.tso != points.GASCADE][::5]
+                and b.point.tso not in (points.GASCADE, points.GTS)][::5]
     results = [b.expected(table) for b in bookings]
     rates = {"HUF": Fraction("402.15"), "CZK": Fraction("24.36")}
     batch = {"rows": [b.row(catalog) for b in bookings],

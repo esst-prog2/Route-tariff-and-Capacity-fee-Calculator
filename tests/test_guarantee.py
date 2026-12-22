@@ -10,7 +10,7 @@ import pytest
 
 from core import fee, guarantee, points, tariffs
 from core.guarantee import AUCTION, BOOKED, CEGHIX_MESSAGE, calculate_guarantee
-from core.points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GASCADE, GCA, NET4GAS, Point
+from core.points import BULGARTRANSGAZ, ENTRY, EUSTREAM, EXIT, FGSZ, GASCADE, GCA, GTS, NET4GAS, Point
 
 from .helpers import make_row, make_table
 
@@ -110,8 +110,8 @@ def test_gfon_rounds_half_up_to_cents():
 
 
 def test_every_tso_has_a_rule_and_a_note_and_only_eustream_is_staged():
-    assert list(guarantee.GUARANTEE_RULES) == [EUSTREAM, GCA, FGSZ, NET4GAS, BULGARTRANSGAZ, GASCADE]
-    assert list(guarantee.GUARANTEE_NOTES) == [EUSTREAM, GCA, FGSZ, NET4GAS, BULGARTRANSGAZ, GASCADE]
+    assert list(guarantee.GUARANTEE_RULES) == [EUSTREAM, GCA, FGSZ, NET4GAS, BULGARTRANSGAZ, GASCADE, GTS]
+    assert list(guarantee.GUARANTEE_NOTES) == [EUSTREAM, GCA, FGSZ, NET4GAS, BULGARTRANSGAZ, GASCADE, GTS]
     assert guarantee.STAGED_TSOS == {EUSTREAM}
 
 
@@ -776,3 +776,81 @@ def test_surcharge_invoice_adds_up_after_rounding():
 def test_surcharge_must_be_zero_or_more(text):
     result = guarantee_with_surcharge(TABLE, fee.MONTH, "10", "kWh/h", BOOKED, "30", text, year=2026, month=2)
     assert result == fee.FeeError(guarantee.SURCHARGE_MESSAGE)
+
+
+# --- Gasunie Transport Services rule (Transmission Code Gas TSO, Annex 1 B1.5) ------------------
+
+GTS_EIC = "21Z0019743987060"
+GTS_EXIT = Point(GTS, "Test point", "NL>DE", GTS_EIC, EXIT)
+GTS_TABLE = make_table(  # Year 1000, quarters 300, months 100, days 4 EUR per kWh/h, from 1 October 2025 on
+    make_row(eic=GTS_EIC, direction="Exit", operator=GTS, currency="EUR", unit="kWh/h", valid_to=None),
+)
+
+
+def gts_for(instrument, capacity="10", surcharge=None, **selection):
+    start, end = fee.resolve_period(instrument, **selection)
+    return calculate_guarantee(GTS_TABLE, GTS_EXIT, instrument, start, end, capacity, "kWh/h", None, None, surcharge)
+
+
+def test_gts_quarter_is_three_times_its_dearest_month():
+    # 10 kWh/h x 300 = 3,000.00, split by days 1,010.87 / 978.26 / 1,010.87; 3 x 1,010.87 = 3,032.61.
+    result = gts_for(fee.QUARTER, year=2026, quarter=4)
+    assert [line.amount for line in result.fee.invoice] == [101087, 97826, 101087]
+    assert btg_amounts(result) == (300000, None, None, 303261, None, None, None, 303261)
+    assert result.currency == "EUR"
+
+
+def test_gts_gas_year_takes_three_of_its_dearest_months_not_twelve():
+    # 10 kWh/h x 1,000 = 10,000.00 over 365 days; the dearest lines are the 31-day months, 849.32 each.
+    result = gts_for(fee.GAS_YEAR, gas_year=2026)
+    assert max(line.amount for line in result.fee.invoice) == 84932
+    assert (result.capacity_fee, result.capacity_fee_guarantee, result.total_guarantee) == (1000000, 254796, 254796)
+
+
+@pytest.mark.parametrize("instrument, selection, fee_", [
+    (fee.MONTH, dict(year=2026, month=11), 100000),
+    (fee.DAY, dict(day=date(2026, 12, 5)), 4000),
+])
+def test_gts_month_and_day_take_their_whole_fee(instrument, selection, fee_):
+    # Shorter than three months: in proportion to the months, so 1 x the one invoice line.
+    assert btg_amounts(gts_for(instrument, **selection)) == (fee_, None, None, fee_, None, None, None, fee_)
+
+
+def test_gts_surcharge_raises_the_dearest_month():
+    # 3,000.00 + 10% = 3,300.00, split 1,111.96 / 1,076.08 / 1,111.96; 3 x 1,111.96 = 3,335.88.
+    result = gts_for(fee.QUARTER, surcharge="10", year=2026, quarter=4)
+    assert [line.amount for line in result.fee.invoice] == [111196, 107608, 111196]
+    assert (result.capacity_fee, result.capacity_fee_guarantee) == (330000, 333588)
+
+
+def test_gts_figures_of_the_spec(real):
+    table, _ = real
+    catalog = points.build_catalog(table)
+
+    def gts(flow, instrument, capacity="100000", unit="kWh/h", surcharge=None, **selection):
+        point = next(p for p in catalog.singles_of(GTS) if p.flow == flow)
+        start, end = fee.resolve_period(instrument, **selection)
+        r = calculate_guarantee(table, point, instrument, start, end, capacity, unit, None, None, surcharge)
+        return r.currency, r.capacity_fee, r.capacity_fee_guarantee, r.vat, r.total_guarantee
+
+    assert [p.flow for p in catalog.singles_of(GTS)] == ["DE>NL", "NL>DE"]
+    assert gts("DE>NL", fee.QUARTER, year=2026, quarter=4) == ("EUR", 20058950, 20276982, None, 20276982)
+    assert gts("DE>NL", fee.GAS_YEAR, gas_year=2026) == ("EUR", 55453892, 14680170, None, 14680170)
+    assert gts("DE>NL", fee.QUARTER, year=2027, quarter=1) == ("EUR", 25035912, 25870443, None, 25870443)
+    assert gts("DE>NL", fee.MONTH, year=2027, month=1) == ("EUR", 11956743, 11956743, None, 11956743)
+    assert gts("DE>NL", fee.DAY, day=date(2026, 12, 5)) == ("EUR", 406625, 406625, None, 406625)
+    assert gts("NL>DE", fee.QUARTER, year=2026, quarter=4) == ("EUR", 17203860, 17390859, None, 17390859)
+
+
+
+def test_gts_exposure_counts_only_the_gas_year_of_the_month():
+    # Gas year 2026/27 (2,547.96), Q4 2026 (3,032.61), September 2027 (1,000.00) and gas year 2027/28.
+    results = [gts_for(fee.GAS_YEAR, gas_year=2026), gts_for(fee.QUARTER, year=2026, quarter=4),
+               gts_for(fee.MONTH, year=2027, month=9), gts_for(fee.GAS_YEAR, gas_year=2027)]
+    december = guarantee.gts_exposure(results, (2026, 12))
+    assert (december.gas_year, december.rows, december.exposure) == (2026, 3, 254796 + 303261 + 100000)
+    october = guarantee.gts_exposure(results, (2027, 10))
+    assert (october.gas_year, october.rows, october.exposure) == (2027, 1, results[3].total_guarantee)
+    september = guarantee.gts_exposure(results, (2027, 9))  # still gas year 2026/27
+    assert september.gas_year == 2026 and september.rows == 3
+    assert guarantee.gts_exposure(results, (2025, 11)).exposure == 0

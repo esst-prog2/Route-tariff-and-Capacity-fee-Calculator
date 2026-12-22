@@ -83,7 +83,9 @@ def test_dropdowns(workbook):
     assert "lst_per_start" in by_range[f"D{FIRST_ROW}:D{LAST_ROW}"]
     assert by_range[f"G{FIRST_ROW}:G{LAST_ROW}"] == "lst_stage"
     lists = workbook["Lists"]
-    assert [lists.cell(r, 1).value for r in range(2, 8)] == [points.tso_name(t) for t in guarantee.GUARANTEE_RULES]
+    tsos = list(guarantee.GUARANTEE_RULES)
+    assert [lists.cell(r, 1).value for r in range(2, 2 + len(tsos))] == [points.tso_name(t) for t in tsos]
+    assert lists.cell(2 + len(tsos), 1).value is None
 
 
 def test_point_lists_follow_tab_3(workbook, real):
