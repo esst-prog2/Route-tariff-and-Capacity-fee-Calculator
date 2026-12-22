@@ -366,3 +366,4 @@ One line per decision: date — what was decided — who decided it (user or Cla
 - 2026-12-22: The "Exposure as of" month is chosen in year and month boxes that start on the current month, like GASCADE's deposit, and the amount is shown in a "GTS exposure" section under the totals (Gas year, GTS rows counted, Exposure), while each GTS row keeps showing its own guarantee. Decided by: user (Claude recommended it).
 - 2026-12-22: In the workbook, the GTS exposure block sits beside the GASCADE deposit (columns M-R, rows 14-19), so the booking list still starts at row 25. Decided by: Claude.
 - 2026-12-22: Excel's VBA project access (AccessVBOM) was switched on only for the rebuild with the GTS gas-year exposure and removed again afterwards. Decided by: user.
+- 2026-12-22: The add-gts-guarantee branch (Gasunie Transport Services on tab 3 and in the Bank Guarantee Workbook) was merged into main and pushed. Decided by: user.
