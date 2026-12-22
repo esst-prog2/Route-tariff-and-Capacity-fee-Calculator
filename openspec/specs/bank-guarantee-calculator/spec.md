@@ -8,14 +8,14 @@ Lets a trader work out the financial guarantee (bank guarantee) a TSO requires f
 
 ### Requirement: Booking inputs
 The app SHALL have a third tab, "Bank Guarantee Calculator", after the Route Tariff Calculator and the Capacity Fee Calculator. The tab SHALL take:
-- a TSO from a dropdown that offers Eustream, Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz and then GASCADE, starting on Eustream;
+- a TSO from a dropdown that offers Eustream, Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz, GASCADE and then Gasunie Transport Services, starting on Eustream;
 - a network point from a dropdown of that TSO's single sides, labelled as on tab 2;
 - a product instrument (gas year, quarter, month or day) and its period, with the same pickers, choices and defaults as tab 2;
 - a requested capacity with its unit (kWh/h, the default, or kWh/d), as on tab 2;
 - for Eustream only, a stage: "Capacity auction" or "Booked capacity" (the default);
 - an "Auction surcharge (%)" box, for every TSO and at either stage, that starts blank and carries the note "The auction surcharge (premium) in %, added to the tariff; leave it blank for none." A blank box means 0%; a decimal comma is accepted.
 
-For Eustream at "Booked capacity" the tab SHALL also take the CEGHIX in EUR/MWh, in a box that starts blank and carries the note "Enter the CEGHIX valid on the day before the booking." For Eustream at "Capacity auction" the CEGHIX box SHALL NOT be shown. For Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz and GASCADE neither the stage nor the CEGHIX box SHALL be shown. FGSZ, NET4GAS, Bulgartransgaz and GASCADE SHALL have no VAT input, and NET4GAS no credit limit input. For a NET4GAS exit point the tab SHALL also take, side by side, an "OTE index (EUR/MWh)" box with the note "The OTE index in EUR/MWh that NET4GAS uses for the variable part." and a "CZK per 1 EUR (variable part)" box with the note "The CZK per EUR rate that NET4GAS uses for the variable part.", both starting blank; a decimal comma is accepted as elsewhere ("24,36" is 24.36, but "107,705" is read as 107,705, so three decimals need a point). For a NET4GAS entry point neither box SHALL be shown. For a Bulgartransgaz point the tab SHALL also show a "Bundled capacity" checkbox, unticked at first, with the note "Bundled capacity (Regulation (EU) 2017/459): only half of the auction premium counts in the guarantee."; for every other TSO it SHALL NOT be shown.
+For Eustream at "Booked capacity" the tab SHALL also take the CEGHIX in EUR/MWh, in a box that starts blank and carries the note "Enter the CEGHIX valid on the day before the booking." For Eustream at "Capacity auction" the CEGHIX box SHALL NOT be shown. For Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz, GASCADE and Gasunie Transport Services neither the stage nor the CEGHIX box SHALL be shown. FGSZ, NET4GAS, Bulgartransgaz, GASCADE and Gasunie Transport Services SHALL have no VAT input, and NET4GAS no credit limit input. For a NET4GAS exit point the tab SHALL also take, side by side, an "OTE index (EUR/MWh)" box with the note "The OTE index in EUR/MWh that NET4GAS uses for the variable part." and a "CZK per 1 EUR (variable part)" box with the note "The CZK per EUR rate that NET4GAS uses for the variable part.", both starting blank; a decimal comma is accepted as elsewhere ("24,36" is 24.36, but "107,705" is read as 107,705, so three decimals need a point). For a NET4GAS entry point neither box SHALL be shown. For a Bulgartransgaz point the tab SHALL also show a "Bundled capacity" checkbox, unticked at first, with the note "Bundled capacity (Regulation (EU) 2017/459): only half of the auction premium counts in the guarantee."; for every other TSO it SHALL NOT be shown.
 
 #### Scenario: CEGHIX box only for booked capacity
 - **WHEN** the TSO is Eustream and the stage is "Booked capacity"
@@ -29,11 +29,11 @@ For Eustream at "Booked capacity" the tab SHALL also take the CEGHIX in EUR/MWh,
 
 #### Scenario: Eustream and GCA are offered
 - **WHEN** the user opens the TSO dropdown
-- **THEN** the choices are Eustream, Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz and GASCADE, in that order, and Eustream is chosen
+- **THEN** the choices are Eustream, Gas Connect Austria, FGSZ, NET4GAS, Bulgartransgaz, GASCADE and Gasunie Transport Services, in that order, and Eustream is chosen
 
 #### Scenario: Only Eustream is offered
 - **WHEN** Eustream is the chosen TSO and the user opens the network point dropdown
-- **THEN** it lists only Eustream's single sides (for example "Balassagyarmat SK>HU (21Z000000000358C)"), no GCA, FGSZ, NET4GAS, Bulgartransgaz or GASCADE point
+- **THEN** it lists only Eustream's single sides (for example "Balassagyarmat SK>HU (21Z000000000358C)"), no GCA, FGSZ, NET4GAS, Bulgartransgaz, GASCADE or Gasunie Transport Services point
 
 #### Scenario: GCA inputs
 - **WHEN** the user chooses Gas Connect Austria
@@ -60,6 +60,10 @@ For Eustream at "Booked capacity" the tab SHALL also take the CEGHIX in EUR/MWh,
 #### Scenario: GASCADE inputs
 - **WHEN** the user chooses GASCADE
 - **THEN** the network point dropdown lists GASCADE's 2 single sides as on tab 2, "VIP Brandov-GASPOOL CZ>DE (21Z0000000004863)" and "VIP Brandov-GASPOOL DE>CZ (21Z0000000004863)", the "Auction surcharge (%)" box is shown, and no stage, CEGHIX, VAT, OTE index, rate or bundled input is shown
+
+#### Scenario: Gasunie Transport Services inputs
+- **WHEN** the user chooses Gasunie Transport Services
+- **THEN** the network point dropdown lists its 2 single sides as on tab 2, "VIP TTF-THE-H DE>NL (21Z0019743987060)" and "VIP TTF-THE-H NL>DE (21Z0019743987060)", the surcharge box is shown, and no stage, CEGHIX, OTE index, CZK rate or bundled input is shown
 
 ### Requirement: List of bookings
 An "Add to list" button SHALL add the booking to a list shown as a table. Each row SHALL keep the TSO, surcharge and, for Eustream, the stage and CEGHIX, for a NET4GAS exit point the OTE index and CZK per EUR rate, and for Bulgartransgaz whether it is bundled, it was added with. A booking SHALL NOT be added, and a message SHALL be shown instead, in these cases:
@@ -110,7 +114,7 @@ Each row SHALL show these columns, in this order:
 - CEGHIX (EUR/MWh);
 - OTE index (EUR/MWh), as typed;
 - CZK per EUR, as typed;
-- Currency: EUR for Eustream, Gas Connect Austria, Bulgartransgaz and GASCADE, HUF for FGSZ, CZK for NET4GAS;
+- Currency: EUR for Eustream, Gas Connect Austria, Bulgartransgaz, GASCADE and Gasunie Transport Services, HUF for FGSZ, CZK for NET4GAS;
 - Capacity fee;
 - GfON fee;
 - Commodity / volume fee;
@@ -537,3 +541,42 @@ When GASCADE is the chosen TSO, the tab SHALL show, under the TSO dropdown, a cl
 #### Scenario: GASCADE description
 - **WHEN** GASCADE is the chosen TSO
 - **THEN** the tab shows a closed expander "How GASCADE calculates the financial guarantee" that mentions Section 36, the past 12 months, the two following months and one deposit for all GASCADE rows
+
+### Requirement: Gasunie Transport Services exposure
+For Gasunie Transport Services (GTS), a row's capacity fee SHALL be the total that tab 2 shows for the same point, instrument, period, capacity and unit, in EUR, raised by the row's auction surcharge and rounded to cents once, as for the other TSOs. The guarantee SHALL be the exposure from contracting capacity under Annex 1, B1.5, of GTS's Transmission Code Gas TSO (valid from 3 June 2020), for a recognised programme-responsible party: the largest line of the row's monthly invoice (as tab 2 shows it, raised by the surcharge) times the number of invoice lines, at most 3. So a gas year and a quarter take 3 × their most expensive month, and a month and a day their whole fee. The end user's variant (minus €20,000 per month), the balancing exposure, the credit limit and the €100,000 imbalance reservation SHALL NOT be included. No VAT SHALL be added (reverse charge for a Hungarian shipper). The row SHALL show the capacity fee, the capacity fee guarantee and a total guarantee equal to it, and "–" for the GfON, commodity / volume and VAT columns.
+
+#### Scenario: Quarter
+- **WHEN** the booking is VIP TTF-THE-H DE>NL, Quarter 2026 Q4, 100,000 kWh/h
+- **THEN** the currency is EUR, the capacity fee 200,589.50 and the capacity fee guarantee and total guarantee 202,769.82 (3 × October's 67,589.94)
+
+#### Scenario: Gas year across a tariff change
+- **WHEN** the booking is VIP TTF-THE-H DE>NL, Gas year 2026/27, 100,000 kWh/h
+- **THEN** the capacity fee is 554,538.92 and the guarantee 146,801.70, 3 × the dearest month
+
+#### Scenario: Month and day
+- **WHEN** the booking is VIP TTF-THE-H DE>NL, Month 2027-01, 100,000 kWh/h, and then Day 2026-12-05
+- **THEN** the guarantee equals the capacity fee: 119,567.43, and 4,066.25
+
+The rows of different gas years SHALL NOT be added up. When the list holds at least one GTS row, the tab SHALL show under the total table a "GTS exposure" section with two boxes, "Exposure as of: year" (last year to two years ahead, starting on the current year) and "Exposure as of: month" (January to December, starting on the current month), and a table with one row: As of (YYYY-MM), Gas year (e.g. "2026/27"), GTS rows counted, and Exposure, the sum of the guarantees of the GTS rows whose period starts in the gas year (1 October to 30 September) holding that month, in EUR. The note "The GTS rows of the chosen month's gas year (1 October to 30 September), each with its own guarantee, in EUR; this amount, not every GTS row, goes into the EUR total's capacity fee guarantee and total guarantee. Only the listed bookings count." SHALL follow. The EUR total's capacity fee guarantee and total guarantee SHALL count that exposure instead of the GTS rows' own guarantees; every GTS row SHALL still show its own guarantee, and its capacity fee SHALL count in the total as usual. With no GTS row the section SHALL NOT be shown.
+
+#### Scenario: Two rows and their total
+- **WHEN** the list has VIP TTF-THE-H DE>NL, Quarter 2026 Q4 and Month 2027-01, both 100,000 kWh/h, and the exposure is as of December 2026
+- **THEN** the EUR total row shows a capacity fee of 320,156.93 and a capacity fee guarantee and total guarantee of 322,337.25, both rows being in gas year 2026/27
+
+#### Scenario: Only the as-of gas year counts
+- **WHEN** the list has VIP TTF-THE-H DE>NL, Quarter 2026 Q4 and Gas year 2027/28, both 100,000 kWh/h, and the exposure is as of December 2026
+- **THEN** the GTS exposure table shows "2026-12", "2026/27", 1 row and 202,769.82, and the EUR total's guarantees are 202,769.82
+- **WHEN** the exposure is set to October 2027
+- **THEN** it shows "2027/28", 1 row and the gas year row's own guarantee, which is also the EUR total's total guarantee
+
+### Requirement: Description of Gasunie Transport Services' rule
+When Gasunie Transport Services is the chosen TSO, the tab SHALL show, under the TSO dropdown, a closed expander "How Gasunie Transport Services calculates the financial guarantee". The description SHALL be taken from Annex 1 (Creditworthiness requirements) of GTS's Transmission Code Gas TSO valid from 3 June 2020, say that only ACM's Dutch decisions are binding, and cover:
+- how much (B1.5): the exposure compared with the credit limit; 3 × the maximum monthly invoice for a contract of more than three months, less in proportion for a shorter one, which the tab works out per booking, counting in the total only the bookings of the gas year chosen in "Exposure as of"; the end user's variant minus €20,000 per month; that B1.5 counts VAT but the tab adds none (reverse charge); the balancing exposure and overdue invoices, not included;
+- the risk categories and credit limit (B1.1–B1.3, B1.6): low, medium or high from the Moody's and S&P ratings or the annual accounts; 6% or 3% of equity minus intangible fixed assets, adjusted by 10% and 5%; the €100,000 imbalance reservation; a high-risk party's credit limit equals its security; not subtracted by the tab;
+- when (B1.4, B1.8, B1.10): security for high-risk parties, more to raise a credit limit, additional security as soon as the exposure exceeds the credit limit, and what GTS may do then;
+- how long (B1.4): at least 4 months after the contract expires;
+- the forms (B1.4): published on GTS's website.
+
+#### Scenario: Gasunie Transport Services description
+- **WHEN** Gasunie Transport Services is the chosen TSO
+- **THEN** the tab shows a closed expander "How Gasunie Transport Services calculates the financial guarantee" that mentions Annex 1, 3 × the maximum monthly invoice, minus €20,000 per month, the reverse charge and 4 months after the contract expires
